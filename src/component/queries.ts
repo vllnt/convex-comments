@@ -34,7 +34,8 @@ export const get = query({
  * Page comments on one `resourceRef`, oldest first. By default only top-level
  * comments are returned (`parentId === undefined`); pass `parentId` to page one
  * comment's direct replies via the `by_resource_parent` index. Soft-deleted
- * comments are excluded unless `includeDeleted` is set. Returns the standard
+ * comments are excluded unless `includeDeleted` is set, so a removed comment's
+ * still-visible replies are reachable only through it. Returns the standard
  * Convex paginated envelope (`page`, `isDone`, `continueCursor`) so the host can
  * render a thread reactively.
  */

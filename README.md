@@ -379,6 +379,10 @@ own error unchanged.
 - `list` returns top-level comments by default and only direct replies with
   `{ parentId }`; there is no whole-tree read. A `parentId` from another resource
   returns an empty page.
+- A default `list` skips soft-deleted comments, so a removed top-level comment
+  drops out with its replies still visible and counted. To keep those replies
+  reachable, list with `{ includeDeleted: true }`, show a `deleted` row (its body
+  is `undefined`) as a placeholder, and page its replies with `{ parentId }`.
 - The body is opaque. Without `bodyValidator`, `TBody` is an unchecked type. With
   it, the parser runs on write (`post`, `edit`) and on read (`get`, `list`); a
   stored body that fails it makes the whole read throw.

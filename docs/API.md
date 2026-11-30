@@ -128,6 +128,11 @@ standard Convex `paginationOpts` and returns the standard paginated envelope
 (`page`, `isDone`, `continueCursor`, plus the optional `splitCursor` and
 `pageStatus` Convex may add) with each row narrowed by `bodyValidator`.
 
+A removed comment keeps its replies, and they stay visible and counted, but the
+default listing skips the removed comment itself, so its replies cannot be
+reached from it. To render such a thread, pass `includeDeleted: true`, show each
+`deleted` row as a placeholder, and page its replies with `parentId`.
+
 ### `count`
 
 ```ts

@@ -310,6 +310,13 @@ describe("comments — soft delete", () => {
     expect(all.page.map((c) => c.commentId)).toEqual([parent]);
     // the still-open reply remains visible — only the deleted parent dropped out
     expect(await t.query(api.example.count, { resourceRef: "r" })).toBe(1);
+    // the documented path reaches it: page the removed parent's replies
+    const replies = await t.query(api.example.list, {
+      resourceRef: "r",
+      parentId: all.page[0]?.commentId,
+      paginationOpts: { cursor: null, numItems: 10 },
+    });
+    expect(replies.page.map((c) => c.commentId)).toEqual([reply]);
   });
 
   test("re-deleting an already-deleted comment is a no-op", async () => {

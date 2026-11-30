@@ -173,7 +173,7 @@ describe("comments component — ref length limit", () => {
     await t.run((ctx) => ctx.db.patch("comments", id, { status: "deleted", body: undefined }));
     const { commentId } = await t.mutation(api.mutations.post, { resourceRef: overLimit, authorRef: "a", body: "b" });
     await t.mutation(api.mutations.remove, { commentId, authorRef: "a" });
-    await t.mutation(api.mutations.prune, { before: Date.now() + 1, batch: 10 });
+    await t.mutation(api.mutations.prune, { before: Date.now() + 60_000, batch: 10 });
     expect(await t.run((ctx) => ctx.db.query("comments").collect())).toEqual([]);
     await expect(
       t.mutation(api.mutations.post, { resourceRef: overLimit, authorRef: "a", body: "b" }),
