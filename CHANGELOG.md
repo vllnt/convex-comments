@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format is based on
   removed comment, so list with `includeDeleted: true` and page its replies by `parentId`.
 - A prune test no longer fails on fast machines: it used a cutoff only 1 ms past the test clock,
   which the mutation clock can pass.
+- Privacy check: same result on macOS as on Linux (unsupported pattern forms are refused instead of
+  silently missing); scripts run on macOS bash 3.2; CI fails red on an invalid private-pattern
+  secret line.
 
 ## [0.2.0] - 2026-11-28
 
