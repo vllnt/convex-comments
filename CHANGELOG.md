@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The docs now say how to reach replies under a removed comment: the default `list` skips the
+  removed comment, so list with `includeDeleted: true` and page its replies by `parentId`.
+- A prune test no longer fails on fast machines: it used a cutoff only 1 ms past the test clock,
+  which the mutation clock can pass.
+
 ## [0.2.0] - 2026-11-28
 
 A minor release, not a patch: it adds the `resourceCounts` component table, `post` now

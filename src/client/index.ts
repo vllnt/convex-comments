@@ -261,6 +261,8 @@ export class Comments<TBody = unknown> {
    * Page a resource's comments oldest first. By default pages the resource's
    * top level (excluding soft-deleted); pass `opts.parentId` to page one
    * comment's replies, or `opts.includeDeleted` to include removed comments.
+   * A removed comment's replies stay visible; to reach them, list with
+   * `includeDeleted` and page each removed comment's replies by `parentId`.
    * Returns the standard Convex pagination envelope with each row narrowed.
    */
   async list(
