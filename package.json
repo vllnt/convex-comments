@@ -1,6 +1,6 @@
 {
   "name": "@vllnt/convex-comments",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TypeScript Convex component for threaded comments and annotations on any resource: replies, author-only edit and resolve, soft-delete, paging.",
   "license": "MIT",
   "type": "module",

@@ -4,17 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.1] - 2026-11-30
+
+### Changed
+
+- Internal only: a prune test no longer fails on fast machines (its cutoff was only 1 ms past the
+  test clock, which the mutation clock can pass); the privacy check gives the same result on macOS
+  as on Linux (unsupported pattern forms are refused instead of silently missing), its scripts run
+  on macOS bash 3.2, and CI fails red on an invalid private-pattern secret line. Nothing in the
+  published API changes.
 
 ### Fixed
 
 - The docs now say how to reach replies under a removed comment: the default `list` skips the
   removed comment, so list with `includeDeleted: true` and page its replies by `parentId`.
-- A prune test no longer fails on fast machines: it used a cutoff only 1 ms past the test clock,
-  which the mutation clock can pass.
-- Privacy check: same result on macOS as on Linux (unsupported pattern forms are refused instead of
-  silently missing); scripts run on macOS bash 3.2; CI fails red on an invalid private-pattern
-  secret line.
 
 ## [0.2.0] - 2026-11-28
 
