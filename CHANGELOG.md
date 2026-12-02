@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format is based on
   as on Linux (unsupported pattern forms are refused instead of silently missing), its scripts run
   on macOS bash 3.2, and CI fails red on an invalid private-pattern secret line. Nothing in the
   published API changes.
+- Internal: the dev-only minimatch override moves to 11.0.9 (fixes GHSA-cf2h-pxjq-68xw in dev
+  tooling; the published package is unchanged).
 
 ### Fixed
 
