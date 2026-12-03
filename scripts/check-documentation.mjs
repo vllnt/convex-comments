@@ -535,14 +535,6 @@ function checkDocumentation(installed, consumer) {
   checkWhenToUse(parts);
   checkIdentity(texts, parts, metadata);
   checkTop(readme, metadata.name);
-  const described = /These docs describe (\S+)\.\s/u.exec(
-    section(parts, "Install").body,
-  )?.[1];
-  assert.equal(
-    described,
-    metadata.version,
-    `Install says "These docs describe ${String(described)}." but package.json version is ${metadata.version}`,
-  );
   checkLinks(installed, texts);
   checkApi(consumer, metadata, {
     headings: anchors(reference),

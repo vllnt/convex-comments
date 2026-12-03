@@ -29,9 +29,6 @@ before writing code against this package.
 pnpm add @vllnt/convex-comments convex
 ```
 
-These docs describe 0.2.1. Until `npm view @vllnt/convex-comments version`
-shows 0.2.1, install `@vllnt/convex-comments@canary`.
-
 ## Quick start
 
 ```ts
