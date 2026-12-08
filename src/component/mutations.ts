@@ -1,7 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { api } from "./_generated/api.js";
-import { mutation, type MutationCtx } from "./_generated/server.js";
+
 import { DEFAULT_RETENTION_MS, MAX_REF_LENGTH } from "../shared.js";
+
+import { api } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import { mutation, type MutationCtx } from "./_generated/server.js";
 import { jsonValue } from "./validators.js";
 
 async function adjustVisible(
@@ -14,7 +17,9 @@ async function adjustVisible(
     .withIndex("by_resource", (q) => q.eq("resourceRef", resourceRef))
     .unique();
   if (counter !== null) {
-    await ctx.db.patch("resourceCounts", counter._id, { visible: counter.visible + delta });
+    await ctx.db.patch("resourceCounts", counter._id, {
+      visible: counter.visible + delta,
+    });
     return;
   }
   const anyComment = await ctx.db
@@ -26,7 +31,7 @@ async function adjustVisible(
   }
 }
 
-async function assertKnownOrShortRefs(
+async function assertKnownOrShortReferences(
   ctx: MutationCtx,
   resourceRef: string,
   authorRef: string,
@@ -47,6 +52,35 @@ async function assertKnownOrShortRefs(
     throw new ConvexError({
       code: "INVALID_REF",
       message: `a new resourceRef or authorRef must be at most ${MAX_REF_LENGTH} UTF-16 code units`,
+    });
+  }
+}
+
+/**
+ * Throws unless `parentId` names a live comment on the same `resourceRef`.
+ */
+async function assertReplyParent(
+  ctx: MutationCtx,
+  resourceRef: string,
+  parentId: Id<"comments">,
+): Promise<void> {
+  const parent = await ctx.db.get("comments", parentId);
+  if (parent === null) {
+    throw new ConvexError({
+      code: "PARENT_NOT_FOUND",
+      message: `parent comment "${parentId}" not found`,
+    });
+  }
+  if (parent.resourceRef !== resourceRef) {
+    throw new ConvexError({
+      code: "PARENT_MISMATCH",
+      message: `parent comment belongs to a different resource`,
+    });
+  }
+  if (parent.status === "deleted") {
+    throw new ConvexError({
+      code: "PARENT_DELETED",
+      message: `cannot reply under a deleted comment`,
     });
   }
 }
@@ -74,12 +108,11 @@ async function assertKnownOrShortRefs(
  */
 export const post = mutation({
   args: {
-    resourceRef: v.string(),
     authorRef: v.string(),
     body: jsonValue,
     parentId: v.optional(v.id("comments")),
+    resourceRef: v.string(),
   },
-  returns: v.object({ commentId: v.id("comments") }),
   handler: async (ctx, args) => {
     if (args.resourceRef === "" || args.authorRef === "") {
       throw new ConvexError({
@@ -87,42 +120,25 @@ export const post = mutation({
         message: "resourceRef and authorRef must be non-empty",
       });
     }
-    await assertKnownOrShortRefs(ctx, args.resourceRef, args.authorRef);
+    await assertKnownOrShortReferences(ctx, args.resourceRef, args.authorRef);
     if (args.parentId !== undefined) {
-      const parent = await ctx.db.get("comments", args.parentId);
-      if (parent === null) {
-        throw new ConvexError({
-          code: "PARENT_NOT_FOUND",
-          message: `parent comment "${args.parentId}" not found`,
-        });
-      }
-      if (parent.resourceRef !== args.resourceRef) {
-        throw new ConvexError({
-          code: "PARENT_MISMATCH",
-          message: `parent comment belongs to a different resource`,
-        });
-      }
-      if (parent.status === "deleted") {
-        throw new ConvexError({
-          code: "PARENT_DELETED",
-          message: `cannot reply under a deleted comment`,
-        });
-      }
+      await assertReplyParent(ctx, args.resourceRef, args.parentId);
     }
 
     await adjustVisible(ctx, args.resourceRef, 1);
     const now = Date.now();
     const commentId = await ctx.db.insert("comments", {
-      resourceRef: args.resourceRef,
       authorRef: args.authorRef,
-      parentId: args.parentId,
       body: args.body,
-      status: "open",
       createdAt: now,
+      ...(args.parentId === undefined ? {} : { parentId: args.parentId }),
+      resourceRef: args.resourceRef,
+      status: "open",
       updatedAt: now,
     });
     return { commentId };
   },
+  returns: v.object({ commentId: v.id("comments") }),
 });
 
 /**
@@ -137,11 +153,10 @@ export const post = mutation({
  */
 export const edit = mutation({
   args: {
-    commentId: v.id("comments"),
     authorRef: v.string(),
     body: jsonValue,
+    commentId: v.id("comments"),
   },
-  returns: v.null(),
   handler: async (ctx, args) => {
     const comment = await ctx.db.get("comments", args.commentId);
     if (comment === null) {
@@ -171,6 +186,7 @@ export const edit = mutation({
     });
     return null;
   },
+  returns: v.null(),
 });
 
 /**
@@ -184,8 +200,7 @@ export const edit = mutation({
  * @throws `ConvexError({ code: "NOT_AUTHOR" })` when `authorRef` is not the author.
  */
 export const remove = mutation({
-  args: { commentId: v.id("comments"), authorRef: v.string() },
-  returns: v.null(),
+  args: { authorRef: v.string(), commentId: v.id("comments") },
   handler: async (ctx, args) => {
     const comment = await ctx.db.get("comments", args.commentId);
     if (comment === null) {
@@ -205,12 +220,13 @@ export const remove = mutation({
     }
     await adjustVisible(ctx, comment.resourceRef, -1);
     await ctx.db.patch("comments", comment._id, {
-      status: "deleted",
       body: undefined,
+      status: "deleted",
       updatedAt: Date.now(),
     });
     return null;
   },
+  returns: v.null(),
 });
 
 /**
@@ -225,11 +241,10 @@ export const remove = mutation({
  */
 export const resolve = mutation({
   args: {
-    commentId: v.id("comments"),
     authorRef: v.string(),
+    commentId: v.id("comments"),
     resolved: v.boolean(),
   },
-  returns: v.null(),
   handler: async (ctx, args) => {
     const comment = await ctx.db.get("comments", args.commentId);
     if (comment === null) {
@@ -254,39 +269,75 @@ export const resolve = mutation({
     if (comment.status === target) {
       return null;
     }
-    await ctx.db.patch("comments", comment._id, { status: target, updatedAt: Date.now() });
+    await ctx.db.patch("comments", comment._id, {
+      status: target,
+      updatedAt: Date.now(),
+    });
     return null;
   },
+  returns: v.null(),
 });
 
 /**
+ * Throws unless `batch` is an integer in 1..500 and `before`, when given, is
+ * finite.
+ */
+function assertPruneArguments(batch: number, before: number | undefined): void {
+  if (
+    !Number.isFinite(batch) ||
+    !Number.isInteger(batch) ||
+    batch < 1 ||
+    batch > 500
+  ) {
+    throw new ConvexError({
+      code: "INVALID_BATCH",
+      message: "batch must be an integer between 1 and 500",
+    });
+  }
+  if (before !== undefined && !Number.isFinite(before)) {
+    throw new ConvexError({
+      code: "INVALID_BEFORE",
+      message: "before must be finite",
+    });
+  }
+}
+
+/** Deletes the rows that have no replies and returns the count it deleted. */
+async function deleteLeaves(
+  ctx: MutationCtx,
+  rows: Doc<"comments">[],
+): Promise<number> {
+  const replies = await Promise.all(
+    rows.map((row) =>
+      ctx.db
+        .query("comments")
+        .withIndex("by_resource_parent", (q) =>
+          q.eq("resourceRef", row.resourceRef).eq("parentId", row._id),
+        )
+        .first(),
+    ),
+  );
+  const leaves = rows.filter((_, index) => replies[index] === null);
+  await Promise.all(leaves.map((row) => ctx.db.delete("comments", row._id)));
+  return leaves.length;
+}
+
+/**
  * Delete a bounded page of soft-deleted leaf comments older than the retention
- * cutoff. A tombstone with replies is preserved so those replies never acquire a
+ * cutoff. A tombstone with replies is preserved so those replies never end up with a
  * dangling `parentId`. The cursor walks past blocked parents. After every full
  * sweep that removed any leaves, a fresh sweep starts (catching ancestors that
  * became leaves); the chain stops after a sweep that removes nothing.
  */
 export const prune = mutation({
   args: {
-    before: v.optional(v.number()),
     batch: v.number(),
+    before: v.optional(v.number()),
     cursor: v.optional(v.union(v.string(), v.null())),
     removedInSweep: v.optional(v.number()),
   },
-  returns: v.number(),
   handler: async (ctx, args) => {
-    if (!Number.isFinite(args.batch) || !Number.isInteger(args.batch) || args.batch < 1 || args.batch > 500) {
-      throw new ConvexError({
-        code: "INVALID_BATCH",
-        message: "batch must be an integer between 1 and 500",
-      });
-    }
-    if (args.before !== undefined && !Number.isFinite(args.before)) {
-      throw new ConvexError({
-        code: "INVALID_BEFORE",
-        message: "before must be finite",
-      });
-    }
+    assertPruneArguments(args.batch, args.before);
 
     const before = args.before ?? Date.now() - DEFAULT_RETENTION_MS;
     const page = await ctx.db
@@ -296,36 +347,25 @@ export const prune = mutation({
       )
       .paginate({ cursor: args.cursor ?? null, numItems: args.batch });
 
-    const replies = await Promise.all(
-      page.page.map((row) =>
-        ctx.db
-          .query("comments")
-          .withIndex("by_resource_parent", (q) =>
-            q.eq("resourceRef", row.resourceRef).eq("parentId", row._id),
-          )
-          .first(),
-      ),
-    );
-    const leaves = page.page.filter((_, index) => replies[index] === null);
-    await Promise.all(leaves.map((row) => ctx.db.delete("comments", row._id)));
-    const removed = leaves.length;
+    const removed = await deleteLeaves(ctx, page.page);
 
     const removedInSweep = (args.removedInSweep ?? 0) + removed;
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, api.mutations.prune, {
-        before,
         batch: args.batch,
+        before,
         cursor: page.continueCursor,
         removedInSweep,
       });
     } else if (removedInSweep > 0) {
       await ctx.scheduler.runAfter(0, api.mutations.prune, {
-        before,
         batch: args.batch,
+        before,
         cursor: null,
         removedInSweep: 0,
       });
     }
     return removed;
   },
+  returns: v.number(),
 });

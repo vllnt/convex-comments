@@ -128,7 +128,7 @@ vs annotations) mount a second instance (`app.use(component, { name })`).
 
 ## Conventions
 
-- Mutations in `mutations.ts`, queries in `queries.ts` (enforced by `@vllnt/eslint-config/convex`).
+- Mutations in `mutations.ts`, queries in `queries.ts` (enforced by `convexNode` from `@vllnt/eslint-config/convex-node`).
 - Explicit `args` + `returns` on every Convex function.
 - Host data via typed generics / host validators — never `v.any()` dumps; `jsonValue` is the documented
   last resort for the stored opaque `body`.
@@ -155,3 +155,12 @@ Grep old values before committing (e.g. after a `peerDependencies.convex` bump, 
 - Every `**/_generated/**` file is owned exclusively by Convex CLI codegen.
 - Never create, edit, lint, or format generated files manually.
 - Run `pnpm codegen` to regenerate them and commit the generated output unchanged.
+
+## Foundation
+
+This package follows @vllnt/typescript and @vllnt/eslint-config strictly. Never
+turn off a tsconfig flag, add a local rule override or ignore, or use an inline
+eslint config to get green. A disable comment is for one line, names the rule
+and gives a reason (`// eslint-disable-next-line <rule> -- <why>`). If a rule is
+wrong, fix it in @vllnt/eslint-config. `pnpm lint` and `pnpm typecheck` pass
+with zero warnings.

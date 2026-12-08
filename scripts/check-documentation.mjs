@@ -6,6 +6,7 @@
 // flakiness would make CI fail for reasons unrelated to the docs.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import console from "node:console";
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import process from "node:process";
 
 import ts from "typescript";
 
@@ -358,7 +360,7 @@ function checkExport({ headings, table }, { checker, entry }, item) {
   });
 }
 
-/** Exactly one main-entry `@see <package page>`. @param {Entry[]} entries @param {string} page */
+/** One main-entry `@see <package page>`, no more and no less. @param {Entry[]} entries @param {string} page */
 function checkSee(entries, page) {
   const main = entries.find(({ entry }) => entry === ".");
   assert.ok(main, "package has no main entry");
@@ -485,7 +487,7 @@ function checkIdentity(texts, parts, metadata) {
   const title = readme.indexOf("\n");
   const intro = readme
     .slice(title, readme.indexOf("\n## ", title))
-    .replace(
+    .replaceAll(
       /!\[[^\]]*\]\(https:\/\/raw\.githubusercontent\.com\/vllnt\/[^)]+\/\.github\/assets\/thumbnail\.png\)/g,
       "",
     )
@@ -538,10 +540,7 @@ function checkDocumentation(installed, consumer) {
   checkLinks(installed, texts);
   checkApi(consumer, metadata, {
     headings: anchors(reference),
-    table: section(parts, "API")
-      .body.split("\n")
-      .filter((line) => line.startsWith("|"))
-      .join("\n"),
+    table: tableRows(section(parts, "API").body),
   });
   checkErrorCodes(
     installed,
@@ -552,6 +551,14 @@ function checkDocumentation(installed, consumer) {
   checkBacklinks(texts);
   checkRetiredDomain(filesUnder(installed));
   return checkCode(texts);
+}
+
+/** The Markdown table rows of a section body. @param {string} body */
+function tableRows(body) {
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .join("\n");
 }
 
 /**
@@ -607,6 +614,14 @@ const modulesOf = (examples) =>
     )
     .map((path) => path.slice("convex/".length, -".ts".length));
 
+/** Stub `convex/_generated/server` lines; the same for every README example. */
+const SERVER_STUB = [
+  `import type { GenericDataModel, GenericMutationCtx, GenericQueryCtx } from "convex/server";`,
+  `export { internalMutationGeneric as internalMutation, internalQueryGeneric as internalQuery, mutationGeneric as mutation, queryGeneric as query } from "convex/server";`,
+  `export type MutationCtx = GenericMutationCtx<GenericDataModel>;`,
+  `export type QueryCtx = GenericQueryCtx<GenericDataModel>;`,
+];
+
 /**
  * Stub `convex/_generated` files typed from the README examples: `api` and
  * `internal` from the example modules, `components` from their mounts.
@@ -637,15 +652,9 @@ function convexHost(installed, examples) {
     `export const internal = anyApi as unknown as FilterApi<FullApi, FunctionReference<any, "internal">>;`,
     `export const components = componentsGeneric() as unknown as { ${mounts.join(" ")} };`,
   ];
-  const server = [
-    `import type { GenericDataModel, GenericMutationCtx, GenericQueryCtx } from "convex/server";`,
-    `export { internalMutationGeneric as internalMutation, internalQueryGeneric as internalQuery, mutationGeneric as mutation, queryGeneric as query } from "convex/server";`,
-    `export type MutationCtx = GenericMutationCtx<GenericDataModel>;`,
-    `export type QueryCtx = GenericQueryCtx<GenericDataModel>;`,
-  ];
   return {
     "convex/_generated/api.ts": `${api.join("\n")}\n`,
-    "convex/_generated/server.ts": `${server.join("\n")}\n`,
+    "convex/_generated/server.ts": `${SERVER_STUB.join("\n")}\n`,
     "convex/schema.ts": `import { defineSchema } from "convex/server";\nexport default defineSchema({});\n`,
   };
 }
@@ -663,16 +672,20 @@ const EXAMPLE_OPTIONS = {
   types: ["vite/client", "node"],
 };
 
+/** Files git tracks that exist on disk, except the lockfile. */
+function trackedFiles() {
+  return execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+    .split("\0")
+    .filter((file) => file && existsSync(file) && file !== "pnpm-lock.yaml");
+}
+
 function main() {
   const root = process.cwd();
   assert.ok(
     existsSync(join(root, "dist/client/index.js")),
     "run `pnpm build` before `pnpm check:docs`",
   );
-  const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
-    .split("\0")
-    .filter((file) => file && existsSync(file) && file !== "pnpm-lock.yaml");
-  checkRetiredDomain(tracked);
+  checkRetiredDomain(trackedFiles());
 
   withConsumer(
     "comments-docs-",
@@ -692,7 +705,7 @@ function main() {
       );
       typecheck(consumer, files, EXAMPLE_OPTIONS);
       run("pnpm", ["exec", "vitest", "run"], consumer);
-      console.log(
+      console.info(
         `OK    docs contract: README, llms.txt and docs/ match the code; ${String(examples.length)} README examples type-check against dist`,
       );
     },

@@ -5,16 +5,22 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 
 import ts from "typescript";
 
 /** Version of a dev dependency as installed in this repository. @param {string} name */
-export const locked = (name) =>
-  `${name}@${String(JSON.parse(readFileSync(join("node_modules", name, "package.json"), "utf8")).version)}`;
+export const locked = (name) => {
+  /** @type {{ version: string }} */
+  const installed = JSON.parse(
+    readFileSync(join("node_modules", name, "package.json"), "utf8"),
+  );
+  return `${name}@${installed.version}`;
+};
 
-/** @param {string} command @param {string[]} args @param {string} cwd */
-export const run = (command, args, cwd) =>
-  execFileSync(command, args, { cwd, stdio: "inherit" });
+/** @param {string} command @param {string[]} commandArguments @param {string} cwd */
+export const run = (command, commandArguments, cwd) =>
+  execFileSync(command, commandArguments, { cwd, stdio: "inherit" });
 
 /**
  * Packs this package, installs the tarball and `dependencies` in a new temporary

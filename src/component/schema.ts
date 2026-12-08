@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+
 import { commentStatus, jsonValue } from "./validators.js";
 
 /**
@@ -18,13 +19,13 @@ import { commentStatus, jsonValue } from "./validators.js";
  */
 export default defineSchema({
   comments: defineTable({
-    resourceRef: v.string(),
     authorRef: v.string(),
-    parentId: v.optional(v.id("comments")),
     body: v.optional(jsonValue),
-    status: commentStatus,
-    editedAt: v.optional(v.number()),
     createdAt: v.number(),
+    editedAt: v.optional(v.number()),
+    parentId: v.optional(v.id("comments")),
+    resourceRef: v.string(),
+    status: commentStatus,
     updatedAt: v.number(),
   })
     .index("by_resource", ["resourceRef", "createdAt"])

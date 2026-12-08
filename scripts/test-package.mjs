@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import console from "node:console";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -14,14 +15,14 @@ import { locked, run, typecheck, withConsumer } from "./package-consumer.mjs";
 // every runtime entry point under Node and type-checks a strict NodeNext consumer
 // that imports every entry point. Run `pnpm build` first so `dist/` is packed.
 
-const DOCS = [
+const DOCS = new Set([
   "package.json",
   "README.md",
   "LICENSE",
   "CHANGELOG.md",
   "llms.txt",
   "docs/API.md",
-];
+]);
 const LINKED = ["README.md", "llms.txt"];
 const GITHUB_MAIN =
   /^https:\/\/github\.com\/vllnt\/convex-comments\/(?:blob|tree)\/main\/([^#?]+)/;
@@ -31,9 +32,30 @@ const output = execFileSync(
   ["pack", "--dry-run", "--json", "--ignore-scripts"],
   { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 );
-const packed = new Set(JSON.parse(output)[0].files.map((file) => file.path));
+/** @type {[{ files: { path: string }[] }]} */
+const report = JSON.parse(output);
+const packed = new Set(report[0].files.map((file) => file.path));
+/** @type {{ exports: Record<string, { default?: unknown }>, module?: string, name: string, types?: string }} */
 const metadata = JSON.parse(readFileSync("package.json", "utf8"));
-const relative = (path) => path.split("#")[0].replace(/^\.\//, "");
+const relative = (/** @type {string} */ path) =>
+  path.replace(/#.*$/, "").replace(/^\.\//, "");
+
+/**
+ * A link that points at a shipped file through GitHub `main`, or a relative link
+ * whose target is not in the tarball.
+ * @param {string} file @param {string} target @returns {string[]}
+ */
+function linkProblems(file, target) {
+  const shipped = GITHUB_MAIN.exec(target)?.[1];
+  if (shipped !== undefined) {
+    return packed.has(shipped)
+      ? [`${file} links shipped ${shipped} via GitHub main; use ./${shipped}`]
+      : [];
+  }
+  return /^(?:[a-z]+:|#)/.test(target) || packed.has(relative(target))
+    ? []
+    : [`${file} link does not resolve inside the tarball: ${target}`];
+}
 
 /** @param {unknown} value @returns {string[]} */
 const targets = (value) =>
@@ -41,43 +63,28 @@ const targets = (value) =>
     ? [value]
     : Object.values(value ?? {}).flatMap(targets);
 
-const problems = [];
-for (const path of DOCS) {
-  if (!packed.has(path)) problems.push(`missing from tarball: ${path}`);
-}
-for (const target of targets([
-  metadata.exports,
-  metadata.types,
-  metadata.module,
-])) {
-  if (!packed.has(relative(target)))
-    problems.push(`exports target missing from tarball: ${target}`);
-}
-for (const path of packed) {
-  const allowed =
-    DOCS.includes(path) ||
-    path.startsWith("dist/") ||
-    (path.startsWith("src/") && !/\.(test|spec)\./.test(path));
-  if (!allowed) problems.push(`must not ship: ${path}`);
-}
-
-for (const file of LINKED) {
-  const text = readFileSync(file, "utf8");
-  for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const github = GITHUB_MAIN.exec(target);
-    if (github !== null) {
-      if (packed.has(github[1]))
-        problems.push(
-          `${file} links shipped ${github[1]} via GitHub main; use ./${github[1]}`,
-        );
-    } else if (!/^(?:[a-z]+:|#)/.test(target)) {
-      if (!packed.has(relative(target)))
-        problems.push(
-          `${file} link does not resolve inside the tarball: ${target}`,
-        );
-    }
-  }
-}
+/** @type {string[]} */
+const problems = [
+  ...[...DOCS]
+    .filter((path) => !packed.has(path))
+    .map((path) => `missing from tarball: ${path}`),
+  ...targets([metadata.exports, metadata.types, metadata.module])
+    .filter((target) => !packed.has(relative(target)))
+    .map((target) => `exports target missing from tarball: ${target}`),
+  ...[...packed]
+    .filter(
+      (path) =>
+        !DOCS.has(path) &&
+        !path.startsWith("dist/") &&
+        !(path.startsWith("src/") && !/\.(test|spec)\./.test(path)),
+    )
+    .map((path) => `must not ship: ${path}`),
+  ...LINKED.flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(/\]\(([^)\s]+)\)/g)].flatMap(
+      ([, target = ""]) => linkProblems(file, target),
+    ),
+  ),
+];
 
 // Install the tarball as a host would and use every entry point.
 const entries = Object.keys(metadata.exports).filter(
@@ -85,23 +92,33 @@ const entries = Object.keys(metadata.exports).filter(
 );
 const specifier = (/** @type {string} */ key) =>
   `${metadata.name}${key.slice(1)}`;
+/**
+ * Imports every runtime entry point under Node in the consumer project and
+ * returns the count of runtime entries.
+ * @param {string} consumer
+ */
+function importRuntime(consumer) {
+  const runtime = entries.filter(
+    (key) => typeof metadata.exports[key]?.default === "string",
+  );
+  run(
+    "node",
+    [
+      "--input-type=module",
+      "--eval",
+      runtime.map((key) => `await import("${specifier(key)}");`).join("\n"),
+    ],
+    consumer,
+  );
+  return runtime.length;
+}
+
 try {
   withConsumer(
     "comments-package-",
     ["convex", "convex-test", "vite"].map(locked),
     (consumer) => {
-      const runtime = entries.filter(
-        (key) => typeof metadata.exports[key].default === "string",
-      );
-      run(
-        "node",
-        [
-          "--input-type=module",
-          "--eval",
-          runtime.map((key) => `await import("${specifier(key)}");`).join("\n"),
-        ],
-        consumer,
-      );
+      const runtime = importRuntime(consumer);
       writeFileSync(
         join(consumer, "consumer.ts"),
         [
@@ -121,8 +138,8 @@ try {
         target: ts.ScriptTarget.ES2022,
         types: [],
       });
-      console.log(
-        `OK    installed package: ${String(runtime.length)} runtime entries import under Node; ${String(entries.length)} entries type-check (strict, NodeNext)`,
+      console.info(
+        `OK    installed package: ${String(runtime)} runtime entries import under Node; ${String(entries.length)} entries type-check (strict, NodeNext)`,
       );
     },
   );
@@ -138,7 +155,7 @@ if (problems.length > 0) {
   );
   process.exitCode = 1;
 } else {
-  console.log(
+  console.info(
     `OK    package contents: ${packed.size} files, docs, exports and links resolve`,
   );
 }

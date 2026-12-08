@@ -1,7 +1,7 @@
 /** Public TypeScript surface for the comments client. */
 
 /** The three lifecycle statuses a comment moves through. */
-export type CommentStatus = "open" | "resolved" | "deleted";
+export type CommentStatus = "deleted" | "open" | "resolved";
 
 /**
  * Validates and narrows an opaque stored comment `body` to a host type `T` at the
@@ -15,36 +15,39 @@ export type CommentStatus = "open" | "resolved" | "deleted";
 export type Parser<T> = (value: unknown) => T;
 
 /** The public view returned by {@link Comments.get} / {@link Comments.list}. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface CommentView<TBody = unknown> {
-  /** The component-assigned opaque id naming this comment. */
-  commentId: string;
-  /** The host-supplied ref of the resource this comment is attached to. */
-  resourceRef: string;
   /** The host-supplied ref of the comment's author. */
   authorRef: string;
-  /** The opaque id of the comment this one replies to, when threaded. */
-  parentId?: string;
   /** The opaque host body (narrowed if a `bodyValidator` is set); absent once deleted. */
   body?: TBody;
-  /** The current lifecycle status. */
-  status: CommentStatus;
-  /** Absolute ms timestamp of the last body edit, if any. */
-  editedAt?: number;
+  /** The component-assigned opaque id naming this comment. */
+  commentId: string;
   /** Absolute ms timestamp the comment was posted. */
   createdAt: number;
+  /** Absolute ms timestamp of the last body edit, if any. */
+  editedAt?: number;
+  /** The opaque id of the comment this one replies to, when threaded. */
+  parentId?: string;
+  /** The host-supplied ref of the resource this comment is attached to. */
+  resourceRef: string;
+  /** The current lifecycle status. */
+  status: CommentStatus;
   /** Absolute ms timestamp of the last write (edit, resolve, or delete). */
   updatedAt: number;
 }
 
 /** Per-call options for {@link Comments.list}. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface ListOptions {
-  /** Page one parent comment's direct replies instead of the resource's top level. */
-  parentId?: string;
   /** Include soft-deleted comments in the page (excluded by default). */
   includeDeleted?: boolean;
+  /** Page one parent comment's direct replies instead of the resource's top level. */
+  parentId?: string;
 }
 
 /** Construction options for the {@link Comments} client. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface CommentsOptions<TBody> {
   /**
    * Validates/narrows a stored comment `body` to `TBody` at the boundary — applied

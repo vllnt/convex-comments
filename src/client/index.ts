@@ -5,14 +5,16 @@ import type {
   PaginationOptions,
   PaginationResult,
 } from "convex/server";
+
+import { DEFAULT_PRUNE_BATCH } from "../shared.js";
+
 import type {
+  CommentsOptions,
   CommentStatus,
   CommentView,
-  CommentsOptions,
   ListOptions,
   Parser,
 } from "./types.js";
-import { DEFAULT_PRUNE_BATCH } from "../shared.js";
 
 /**
  * The component's raw comment view, before the client narrows the opaque host
@@ -20,14 +22,14 @@ import { DEFAULT_PRUNE_BATCH } from "../shared.js";
  * validator over it at its typed boundary.
  */
 type RawView = {
-  commentId: string;
-  resourceRef: string;
   authorRef: string;
-  parentId?: string;
   body?: unknown;
-  status: CommentStatus;
-  editedAt?: number;
+  commentId: string;
   createdAt: number;
+  editedAt?: number;
+  parentId?: string;
+  resourceRef: string;
+  status: CommentStatus;
   updatedAt: number;
 };
 
@@ -36,84 +38,89 @@ type RawView = {
  * `components.comments`. The host's stored `body` is opaque here (`unknown`); the
  * {@link Comments} client narrows it at its own typed boundary.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface CommentsComponent {
   mutations: {
+    edit: FunctionReference<
+      "mutation",
+      "internal",
+      { authorRef: string; body: unknown; commentId: string },
+      null
+    >;
     post: FunctionReference<
       "mutation",
       "internal",
       {
-        resourceRef: string;
         authorRef: string;
         body: unknown;
         parentId?: string;
+        resourceRef: string;
       },
       { commentId: string }
-    >;
-    edit: FunctionReference<
-      "mutation",
-      "internal",
-      { commentId: string; authorRef: string; body: unknown },
-      null
-    >;
-    remove: FunctionReference<
-      "mutation",
-      "internal",
-      { commentId: string; authorRef: string },
-      null
-    >;
-    resolve: FunctionReference<
-      "mutation",
-      "internal",
-      { commentId: string; authorRef: string; resolved: boolean },
-      null
     >;
     prune: FunctionReference<
       "mutation",
       "internal",
       {
-        before?: number;
         batch: number;
-        cursor?: string | null;
+        before?: number;
+        cursor?: null | string;
         removedInSweep?: number;
       },
       number
     >;
+    remove: FunctionReference<
+      "mutation",
+      "internal",
+      { authorRef: string; commentId: string },
+      null
+    >;
+    resolve: FunctionReference<
+      "mutation",
+      "internal",
+      { authorRef: string; commentId: string; resolved: boolean },
+      null
+    >;
   };
   queries: {
-    get: FunctionReference<
-      "query",
-      "internal",
-      { commentId: string },
-      RawView | null
-    >;
-    list: FunctionReference<
-      "query",
-      "internal",
-      {
-        resourceRef: string;
-        parentId?: string;
-        includeDeleted?: boolean;
-        paginationOpts: PaginationOptions;
-      },
-      PaginationResult<RawView>
-    >;
     count: FunctionReference<
       "query",
       "internal",
       { resourceRef: string },
       number
     >;
+    get: FunctionReference<
+      "query",
+      "internal",
+      { commentId: string },
+      null | RawView
+    >;
+    list: FunctionReference<
+      "query",
+      "internal",
+      {
+        includeDeleted?: boolean;
+        paginationOpts: PaginationOptions;
+        parentId?: string;
+        resourceRef: string;
+      },
+      PaginationResult<RawView>
+    >;
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 interface RunQueryCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name is emitted into the published .d.ts
   runQuery<Q extends FunctionReference<"query", "internal">>(
     reference: Q,
     args: FunctionArgs<Q>,
   ): Promise<FunctionReturnType<Q>>;
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 interface RunMutationCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name is emitted into the published .d.ts
   runMutation<M extends FunctionReference<"mutation", "internal">>(
     reference: M,
     args: FunctionArgs<M>,
@@ -170,15 +177,16 @@ export class Comments<TBody = unknown> {
 
   /** Project a raw component view into the typed, validated client view. */
   private view(raw: RawView): CommentView<TBody> {
+    const body = this.parse(raw.body);
     return {
-      commentId: raw.commentId,
-      resourceRef: raw.resourceRef,
       authorRef: raw.authorRef,
-      parentId: raw.parentId,
-      body: this.parse(raw.body),
-      status: raw.status,
-      editedAt: raw.editedAt,
+      ...(body === undefined ? {} : { body }),
+      commentId: raw.commentId,
       createdAt: raw.createdAt,
+      ...(raw.editedAt === undefined ? {} : { editedAt: raw.editedAt }),
+      ...(raw.parentId === undefined ? {} : { parentId: raw.parentId }),
+      resourceRef: raw.resourceRef,
+      status: raw.status,
       updatedAt: raw.updatedAt,
     };
   }
@@ -189,6 +197,7 @@ export class Comments<TBody = unknown> {
    * `parentId`, when given, threads the comment as a reply. The comment starts
    * `open`.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   async post(
     ctx: RunMutationCtx,
     resourceRef: string,
@@ -197,10 +206,10 @@ export class Comments<TBody = unknown> {
     parentId?: string,
   ): Promise<{ commentId: string }> {
     return ctx.runMutation(this.component.mutations.post, {
-      resourceRef,
       authorRef,
       body: this.parse(body),
-      parentId,
+      ...(parentId === undefined ? {} : { parentId }),
+      resourceRef,
     });
   }
 
@@ -209,6 +218,7 @@ export class Comments<TBody = unknown> {
    * soft-deleted comment. `body` is validated against `bodyValidator` before
    * storage.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   edit(
     ctx: RunMutationCtx,
     commentId: string,
@@ -216,9 +226,9 @@ export class Comments<TBody = unknown> {
     body: TBody,
   ): Promise<null> {
     return ctx.runMutation(this.component.mutations.edit, {
-      commentId,
       authorRef,
       body: this.parse(body),
+      commentId,
     });
   }
 
@@ -229,12 +239,13 @@ export class Comments<TBody = unknown> {
     authorRef: string,
   ): Promise<null> {
     return ctx.runMutation(this.component.mutations.remove, {
-      commentId,
       authorRef,
+      commentId,
     });
   }
 
   /** Toggle a comment's resolved state (author-gated); `resolved` defaults to `true`. */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   resolve(
     ctx: RunMutationCtx,
     commentId: string,
@@ -242,8 +253,8 @@ export class Comments<TBody = unknown> {
     resolved = true,
   ): Promise<null> {
     return ctx.runMutation(this.component.mutations.resolve, {
-      commentId,
       authorRef,
+      commentId,
       resolved,
     });
   }
@@ -254,6 +265,7 @@ export class Comments<TBody = unknown> {
     commentId: string,
   ): Promise<CommentView<TBody> | null> {
     const raw = await ctx.runQuery(this.component.queries.get, { commentId });
+    // eslint-disable-next-line unicorn/no-null -- the published return type is `| null`
     return raw === null ? null : this.view(raw);
   }
 
@@ -265,17 +277,21 @@ export class Comments<TBody = unknown> {
    * `includeDeleted` and page each removed comment's replies by `parentId`.
    * Returns the standard Convex pagination envelope with each row narrowed.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   async list(
     ctx: RunQueryCtx,
     resourceRef: string,
     paginationOpts: PaginationOptions,
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name is emitted into the published .d.ts and named in its docs
     opts: ListOptions = {},
   ): Promise<PaginationResult<CommentView<TBody>>> {
     const result = await ctx.runQuery(this.component.queries.list, {
-      resourceRef,
-      parentId: opts.parentId,
-      includeDeleted: opts.includeDeleted,
+      ...(opts.includeDeleted === undefined
+        ? {}
+        : { includeDeleted: opts.includeDeleted }),
       paginationOpts,
+      ...(opts.parentId === undefined ? {} : { parentId: opts.parentId }),
+      resourceRef,
     });
     return { ...result, page: result.page.map((raw) => this.view(raw)) };
   }
@@ -293,19 +309,20 @@ export class Comments<TBody = unknown> {
    */
   prune(
     ctx: RunMutationCtx,
-    opts: { before?: number; batch?: number } = {},
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name is emitted into the published .d.ts
+    opts: { batch?: number; before?: number } = {},
   ): Promise<number> {
     return ctx.runMutation(this.component.mutations.prune, {
-      before: opts.before,
       batch: opts.batch ?? DEFAULT_PRUNE_BATCH,
+      ...(opts.before === undefined ? {} : { before: opts.before }),
     });
   }
 }
 
-export type {
-  CommentStatus,
-  CommentView,
-  CommentsOptions,
-  ListOptions,
-  Parser,
-};
+export {
+  type CommentsOptions,
+  type CommentStatus,
+  type CommentView,
+  type ListOptions,
+  type Parser,
+} from "./types.js";

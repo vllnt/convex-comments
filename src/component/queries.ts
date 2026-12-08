@@ -1,21 +1,23 @@
-import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
+import { v } from "convex/values";
+
+import { VISIBLE_STATUSES } from "../shared.js";
+
+import type { Doc } from "./_generated/dataModel.js";
 import { query } from "./_generated/server.js";
 import { commentView } from "./validators.js";
-import { VISIBLE_STATUSES } from "../shared.js";
-import type { Doc } from "./_generated/dataModel.js";
 
 /** Project a stored comment row to its public view (exposes the id as a string). */
 function view(comment: Doc<"comments">) {
   return {
-    commentId: comment._id,
-    resourceRef: comment.resourceRef,
     authorRef: comment.authorRef,
-    parentId: comment.parentId,
     body: comment.body,
-    status: comment.status,
-    editedAt: comment.editedAt,
+    commentId: comment._id,
     createdAt: comment.createdAt,
+    ...(comment.editedAt === undefined ? {} : { editedAt: comment.editedAt }),
+    ...(comment.parentId === undefined ? {} : { parentId: comment.parentId }),
+    resourceRef: comment.resourceRef,
+    status: comment.status,
     updatedAt: comment.updatedAt,
   };
 }
@@ -23,11 +25,11 @@ function view(comment: Doc<"comments">) {
 /** The current view of one comment, or `null` if no such id is held. */
 export const get = query({
   args: { commentId: v.id("comments") },
-  returns: v.union(v.null(), commentView),
   handler: async (ctx, args) => {
     const comment = await ctx.db.get("comments", args.commentId);
     return comment === null ? null : view(comment);
   },
+  returns: v.union(v.null(), commentView),
 });
 
 /**
@@ -41,24 +43,11 @@ export const get = query({
  */
 export const list = query({
   args: {
-    resourceRef: v.string(),
-    parentId: v.optional(v.id("comments")),
     includeDeleted: v.optional(v.boolean()),
     paginationOpts: paginationOptsValidator,
+    parentId: v.optional(v.id("comments")),
+    resourceRef: v.string(),
   },
-  returns: v.object({
-    page: v.array(commentView),
-    isDone: v.boolean(),
-    continueCursor: v.string(),
-    splitCursor: v.optional(v.union(v.string(), v.null())),
-    pageStatus: v.optional(
-      v.union(
-        v.literal("SplitRecommended"),
-        v.literal("SplitRequired"),
-        v.null(),
-      ),
-    ),
-  }),
   handler: async (ctx, args) => {
     // `by_resource_parent` keys on (resourceRef, parentId): an omitted `parentId`
     // pages the resource's top level (root comments, `parentId === undefined`); a
@@ -76,6 +65,19 @@ export const list = query({
     const result = await filtered.order("asc").paginate(args.paginationOpts);
     return { ...result, page: result.page.map(view) };
   },
+  returns: v.object({
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+    page: v.array(commentView),
+    pageStatus: v.optional(
+      v.union(
+        v.literal("SplitRecommended"),
+        v.literal("SplitRequired"),
+        v.null(),
+      ),
+    ),
+    splitCursor: v.optional(v.union(v.string(), v.null())),
+  }),
 });
 
 /**
@@ -86,7 +88,6 @@ export const list = query({
  */
 export const count = query({
   args: { resourceRef: v.string() },
-  returns: v.number(),
   handler: async (ctx, args) => {
     const counter = await ctx.db
       .query("resourceCounts")
@@ -101,4 +102,5 @@ export const count = query({
       .collect();
     return all.filter((c) => VISIBLE_STATUSES.has(c.status)).length;
   },
+  returns: v.number(),
 });

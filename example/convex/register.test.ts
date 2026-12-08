@@ -2,8 +2,10 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { components } from "./_generated/api";
+
 import { register } from "../../src/test";
+
+import { components } from "./_generated/api";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -21,12 +23,15 @@ describe("register — host schemas", () => {
     register(t, "annotations");
 
     const noteId = await t.run((ctx) => ctx.db.insert("notes", { text: "n" }));
-    expect((await t.run((ctx) => ctx.db.get(noteId)))?.text).toBe("n");
+    await expect(t.run((ctx) => ctx.db.get(noteId))).resolves.toHaveProperty(
+      "text",
+      "n",
+    );
 
     const { commentId } = await t.mutation(components.comments.mutations.post, {
-      resourceRef: "note:1",
       authorRef: "user:1",
       body: "hi",
+      resourceRef: "note:1",
     });
     expect(commentId).toBeTruthy();
     expect(

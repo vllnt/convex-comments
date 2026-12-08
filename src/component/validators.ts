@@ -32,13 +32,13 @@ export const visibleStatus = v.union(v.literal("open"), v.literal("resolved"));
  * `parentId` is the opaque id of the comment this one replies to, when threaded.
  */
 export const commentView = v.object({
-  commentId: v.string(),
-  resourceRef: v.string(),
   authorRef: v.string(),
-  parentId: v.optional(v.string()),
   body: v.optional(jsonValue),
-  status: commentStatus,
-  editedAt: v.optional(v.number()),
+  commentId: v.string(),
   createdAt: v.number(),
+  editedAt: v.optional(v.number()),
+  parentId: v.optional(v.string()),
+  resourceRef: v.string(),
+  status: commentStatus,
   updatedAt: v.number(),
 });
