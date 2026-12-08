@@ -5,6 +5,7 @@ import crons, { PRUNE_BATCH, PRUNE_INTERVAL } from "../../src/component/crons";
 import { register } from "../../src/test";
 
 import { api } from "./_generated/api";
+import { comments } from "./clients";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -977,5 +978,34 @@ describe("comments — host/component table isolation", () => {
       await t.query(api.queries.getResourceTitle, { resourceRef: "post:2" }),
     ).toBe("Empty");
     expect(await t.query(api.queries.count, { resourceRef: "post:2" })).toBe(0);
+  });
+});
+
+describe("comments — client view", () => {
+  test("get keeps the key order commentId, resourceRef, authorRef, parentId, body, status, editedAt, createdAt, updatedAt", async () => {
+    const raw = {
+      authorRef: "a",
+      body: "hi",
+      commentId: "c",
+      createdAt: 1,
+      editedAt: 2,
+      parentId: "p",
+      resourceRef: "r",
+      status: "open" as const,
+      updatedAt: 3,
+    };
+    const ctx = { runQuery: () => Promise.resolve(raw) };
+    const view = await comments.get(ctx as never, "c");
+    expect(Object.keys(view ?? {})).toEqual([
+      "commentId",
+      "resourceRef",
+      "authorRef",
+      "parentId",
+      "body",
+      "status",
+      "editedAt",
+      "createdAt",
+      "updatedAt",
+    ]);
   });
 });

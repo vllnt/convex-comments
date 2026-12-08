@@ -179,14 +179,15 @@ export class Comments<TBody = unknown> {
   private view(raw: RawView): CommentView<TBody> {
     const body = this.parse(raw.body);
     return {
-      authorRef: raw.authorRef,
-      ...(body === undefined ? {} : { body }),
       commentId: raw.commentId,
-      createdAt: raw.createdAt,
-      ...(raw.editedAt === undefined ? {} : { editedAt: raw.editedAt }),
-      ...(raw.parentId === undefined ? {} : { parentId: raw.parentId }),
       resourceRef: raw.resourceRef,
+      // eslint-disable-next-line perfectionist/sort-objects -- callers get this object; its key order (Object.keys, JSON.stringify) stays as on main
+      authorRef: raw.authorRef,
+      ...(raw.parentId === undefined ? {} : { parentId: raw.parentId }),
+      ...(body === undefined ? {} : { body }),
       status: raw.status,
+      ...(raw.editedAt === undefined ? {} : { editedAt: raw.editedAt }),
+      createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
     };
   }
