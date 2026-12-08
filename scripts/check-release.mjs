@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import console from "node:console";
 import { readFileSync } from "node:fs";
 
 // Guards the release pipeline in .github/workflows/publish.yml: npm trusted
@@ -11,10 +12,9 @@ const packageText = readFileSync("package.json", "utf8");
 
 /** @param {string} name @returns {string} the job's block, up to the next job */
 function job(name) {
-  const match = new RegExp(
-    `^  ${name}:\\n((?:    .*\\n|\\s*\\n)*)`,
-    "mu",
-  ).exec(workflow);
+  const match = new RegExp(`^  ${name}:\\n((?:    .*\\n|\\s*\\n)*)`, "mu").exec(
+    workflow,
+  );
   assert.ok(match, `publish.yml has no \`${name}\` job`);
   return match[1];
 }
@@ -28,36 +28,32 @@ assert.doesNotMatch(
 const steps = [...quality.matchAll(/^\s+- run: (.+?)(?:\s+#.*)?$/gmu)].map(
   (m) => m[1],
 );
-const at = (command) => steps.indexOf(command);
-for (const command of [
-  "pnpm test:coverage",
-  "pnpm build",
-  "pnpm test:package",
-]) {
+const at = (/** @type {string} */ command) => steps.indexOf(command);
+["pnpm test:coverage", "pnpm build", "pnpm test:package"].forEach((command) => {
   assert.notEqual(at(command), -1, `quality job must run \`${command}\``);
-}
+});
 assert.ok(
   at("pnpm build") < at("pnpm test:package"),
   "quality job must run `pnpm test:package` after `pnpm build`",
 );
 
-for (const name of ["canary", "release"]) {
+["canary", "release"].forEach((name) => {
   assert.match(
     job(name),
-    /^    needs: quality$/mu,
+    /^ {4}needs: quality$/mu,
     `${name} job must depend on quality`,
   );
-}
+});
 
 assert.match(workflow, /tags: \["v\*\.\*\.\*"\]/u, "tag trigger v*.*.*");
 assert.match(
   job("canary"),
-  /^    if: github\.ref == 'refs\/heads\/main'$/mu,
+  /^ {4}if: github\.ref == 'refs\/heads\/main'$/mu,
   "canary only on refs/heads/main",
 );
 assert.match(
   job("release"),
-  /^    if: startsWith\(github\.ref, 'refs\/tags\/v'\)$/mu,
+  /^ {4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)$/mu,
   "release only on a v tag",
 );
 assert.equal(
@@ -69,21 +65,25 @@ assert.match(workflow, /cancel-in-progress: false/u);
 assert.doesNotMatch(workflow, /NPM_TOKEN|_authToken\s*=/u, "no npm token");
 
 const release = job("release");
-for (const [pattern, fact] of [
+/** @type {[RegExp, string][]} */
+const tagChecks = [
   [/\[ "\$TAG" = "v\$VERSION" \]/u, "tag matches package.json version"],
   [/merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/u, "tag is on main"],
   [/grep -qF "## \[\$VERSION\]" CHANGELOG\.md/u, "CHANGELOG has the entry"],
-]) {
+];
+tagChecks.forEach(([pattern, fact]) => {
   assert.match(release, pattern, `release tag check: ${fact}`);
-}
+});
 assert.ok(
   release.indexOf("Verify release tag") < release.indexOf("npm publish"),
   "release tag check runs before npm publish",
 );
 
-const scripts = JSON.parse(packageText).scripts;
+/** @type {{ scripts: Record<string, string> }} */
+const manifest = JSON.parse(packageText);
+const { scripts } = manifest;
 assert.match(
-  scripts["test:coverage"],
+  scripts["test:coverage"] ?? "",
   /^pnpm typecheck:tests && /u,
   "test:coverage must type-check the tests first",
 );
@@ -93,4 +93,4 @@ assert.doesNotMatch(
   "package.json must not publish locally",
 );
 
-console.log("OK    release pipeline guards");
+console.info("OK    release pipeline guards");
